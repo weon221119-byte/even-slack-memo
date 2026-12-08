@@ -1,0 +1,20 @@
+{
+  "name": "even-slack-memo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Even Realities G2 prototype: quick memo -> Slack #secretary-memo",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}
