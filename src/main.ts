@@ -1,10 +1,13 @@
 import './style.css';
 import {
+  AUTO_OFF_MS,
+  cancelAutoOff,
   connectGlasses,
   describeDevice,
   getSession,
   onGlassesTap,
   renderGlasses,
+  scheduleAutoOff,
   type GlassesView,
 } from './glasses';
 import { isValidWebhook, MEMO_PREFIX, sendToSlack } from './slack';
@@ -46,6 +49,8 @@ const el = {
 let webhook = getWebhook();
 let glassesReady = false;
 let glassesStatus = 'Ready';
+// True while the glasses show a sent confirmation that should turn itself off.
+let autoOffArmed = false;
 let sending = false;
 let listening = false;
 let micBaseText = '';
@@ -116,6 +121,19 @@ async function pushToGlasses(status: string, memoOverride?: string): Promise<voi
     glassesReady = false;
     refreshG2Pill();
   }
+}
+
+/**
+ * Arm the glasses auto-off for the confirmation now on screen. Any new memo or
+ * tap clears it first, so the screen only ever closes 5s after it was sent.
+ */
+function armAutoOff(): void {
+  if (!glassesReady) {
+    autoOffArmed = false;
+    cancelAutoOff();
+    return;
+  }
+  autoOffArmed = scheduleAutoOff(AUTO_OFF_MS);
 }
 
 function refreshCounter(): void {
@@ -286,6 +304,10 @@ async function sendMemo(): Promise<void> {
 
   if (listening) stopMic();
 
+  // A new memo owns the screen now: drop the previous confirmation's timer.
+  autoOffArmed = false;
+  cancelAutoOff();
+
   sending = true;
   el.send.disabled = true;
   el.send.textContent = '전송 중…';
@@ -296,15 +318,18 @@ async function sendMemo(): Promise<void> {
   try {
     await sendToSlack(webhook, memo);
     const time = nowLabel();
-    glassesStatus = `Sent ${time}`;
+    glassesStatus = `Sent ${time} (5s auto-off)`;
     pushHistory(memo);
     renderHistory();
     el.memo.value = '';
     refreshCounter();
-    setStatusLine(`#secretary-memo 전송 완료 · ${time}`, 'ok');
+    setStatusLine(`#secretary-memo 전송 완료 · ${time} · 안경 화면은 5초 뒤 꺼집니다`, 'ok');
     showToast('슬랙으로 보냈습니다');
     await pushToGlasses(glassesStatus, memo);
+    armAutoOff();
   } catch (error) {
+    autoOffArmed = false;
+    cancelAutoOff();
     const reason = error instanceof Error ? error.name : 'unknown';
     glassesStatus = 'Send failed';
     setStatusLine(
@@ -355,9 +380,13 @@ async function bootGlasses(): Promise<void> {
   refreshG2Pill();
   onGlassesTap(() => {
     // A tap on the glasses re-draws the latest state. It never re-sends,
-    // so a tap can't duplicate a memo in Slack.
-    void pushToGlasses(glassesStatus);
-    showToast('안경 화면을 새로 고쳤습니다');
+    // so a tap can't duplicate a memo in Slack. Re-arming keeps the 5s rule
+    // of the confirmation it redrew.
+    void (async () => {
+      await pushToGlasses(glassesStatus);
+      if (autoOffArmed) armAutoOff();
+      showToast('안경 화면을 새로 고쳤습니다');
+    })();
   });
   await pushToGlasses(glassesStatus);
 }
@@ -392,7 +421,10 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && glassesReady) {
       refreshG2Pill();
-      void pushToGlasses(glassesStatus);
+      void (async () => {
+        await pushToGlasses(glassesStatus);
+        if (autoOffArmed) armAutoOff();
+      })();
     }
   });
 }

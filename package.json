@@ -1,7 +1,7 @@
 {
   "name": "even-slack-memo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Even Realities G2 prototype: quick memo -> Slack #secretary-memo",
   "scripts": {

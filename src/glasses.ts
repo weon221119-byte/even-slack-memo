@@ -22,6 +22,9 @@ import {
 export const DISPLAY_WIDTH = 576;
 export const DISPLAY_HEIGHT = 288;
 
+/** How long a sent confirmation stays on the glasses before the page shuts itself down. */
+export const AUTO_OFF_MS = 5000;
+
 const CONTAINER_ID = 1;
 const CONTAINER_NAME = 'main';
 
@@ -40,6 +43,7 @@ export type GlassesView = {
 let session: GlassesSession | null = null;
 let pageCreated = false;
 let lastView: GlassesView = { hookReady: false, status: 'Ready', memo: '' };
+let autoOffTimer = 0;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   return new Promise<T | null>((resolve) => {
@@ -84,6 +88,7 @@ export async function connectGlasses(timeoutMs = 3500): Promise<GlassesSession |
 
   session = { bridge, model, status };
   pageCreated = false;
+  cancelAutoOff();
 
   try {
     bridge.onDeviceStatusChanged((next) => {
@@ -112,11 +117,13 @@ export function onGlassesTap(handler: () => void): () => void {
           break;
         case OsEventTypeList.DOUBLE_CLICK_EVENT:
           // Exit mode 1 shows the system confirmation dialog, which the root page needs.
+          cancelAutoOff();
           pageCreated = false;
           void active.bridge.shutDownPageContainer(1).catch(() => undefined);
           break;
         case OsEventTypeList.FOREGROUND_ENTER_EVENT:
           // The glasses page may have been torn down; recreate it.
+          cancelAutoOff();
           pageCreated = false;
           void renderGlasses(lastView);
           break;
@@ -192,6 +199,42 @@ export async function renderGlasses(view: GlassesView): Promise<boolean> {
     pageCreated = false;
     return false;
   }
+}
+
+/**
+ * Cancel a pending auto-off. A new memo, a tap, or a manual shutdown means the
+ * screen the timer was armed for is gone.
+ */
+export function cancelAutoOff(): void {
+  if (autoOffTimer) window.clearTimeout(autoOffTimer);
+  autoOffTimer = 0;
+}
+
+/** True while a 5-second auto-off is counting down. */
+export function isAutoOffPending(): boolean {
+  return autoOffTimer !== 0;
+}
+
+/**
+ * Turn the glasses page off after `ms` unless something cancels it first.
+ *
+ * Exit mode 0 closes immediately and silently, which is what an unattended
+ * screen needs; the manual double tap keeps mode 1 (the system asks first).
+ * Returns false when there is no live glasses page to close.
+ */
+export function scheduleAutoOff(ms: number = AUTO_OFF_MS): boolean {
+  cancelAutoOff();
+  const active = session;
+  if (!active || !pageCreated) return false;
+
+  autoOffTimer = window.setTimeout(() => {
+    autoOffTimer = 0;
+    // The host tears the container down; the next render must create it again.
+    pageCreated = false;
+    void active.bridge.shutDownPageContainer(0).catch(() => undefined);
+  }, ms);
+
+  return true;
 }
 
 export function updateStatus(status: DeviceStatus | null): void {
