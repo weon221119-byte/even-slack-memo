@@ -29,7 +29,7 @@
       #vehicle-empty { color: #8a4b00 }
     </style>
     <title>GUD (Glass-Up Display)</title>
-    <script type="module" crossorigin src="./assets/index-C-d_J4Ep.js"></script>
+    <script type="module" crossorigin src="./assets/index-75eYFiLq.js"></script>
   </head>
   <body>
     <main>
@@ -54,6 +54,10 @@
         <label>캐릭터 크기 <select id="character-size"><option value="normal">기본 (96×64px)</option><option value="large">확대 (128×80px)</option></select></label>
         <label>폰 내비 <select id="map"><option value="off">사용 안 함</option><option value="tmap">티맵</option><option value="naver">네이버지도</option></select></label>
         <label><input id="demo" type="checkbox"> Mock Worker에서 예시 일정 사용</label>
+        <p>현재 차량의 겨울 예상치에 사용할 값을 입력하세요. 모르는 값은 비워 두세요.</p>
+        <label>히터 소비전력 (kW) <input id="heater-power" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>사용 가능 팩 용량 (kWh) <input id="pack-capacity" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>여름 전비 (km/kWh) <input id="summer-efficiency" type="number" min="0" step="any" inputmode="decimal"></label>
         <label>저전력 슈퍼차저 안내 <select id="low-battery"></select></label>
         <small>설정한 배터리 % 이하로 내려가면 통합 주행 HUD와 상태 화면에 가장 가까운 슈퍼차저 요약이 먼저 뜹니다.</small>
       </fieldset>
@@ -136,6 +140,7 @@
           <button type="button" id="save-place">거래처 주소만 저장</button>
           <label>방문 시각 <input name="visit" type="datetime-local" required></label>
           <label>출발 시각 <input name="leave" type="datetime-local" required></label>
+          <label>예상 주행 거리 (km, 선택) <input name="distanceKm" type="number" min="0" step="any" inputmode="decimal"></label>
           <button>이 기기에 일정 저장</button>
         </form>
       </details>
