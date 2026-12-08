@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0"
+    />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Even G2 Slack 메모</title>
+    <script type="module" crossorigin src="./assets/index-Cisu55tr.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DmSeQuBe.css">
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">◉</span>
+          <div>
+            <h1>Slack 메모</h1>
+            <p class="brand-sub">Even G2 · #secretary-memo</p>
+          </div>
+        </div>
+        <div class="pills">
+          <span id="pill-g2" class="pill pill--off" title="안경 연결 상태">
+            <span class="dot" aria-hidden="true"></span><span id="pill-g2-text">G2 대기</span>
+          </span>
+          <span id="pill-slack" class="pill pill--off" title="Slack 웹훅 상태">
+            <span class="dot" aria-hidden="true"></span><span id="pill-slack-text">웹훅 미설정</span>
+          </span>
+        </div>
+      </header>
+
+      <details id="webhook-panel" class="card card--settings">
+        <summary>
+          <span>Slack Webhook URL</span>
+          <span id="webhook-summary" class="summary-hint">설정 필요</span>
+        </summary>
+        <div class="settings-body">
+          <label class="sr-only" for="webhook-input">Slack Incoming Webhook URL</label>
+          <input
+            id="webhook-input"
+            class="input"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="https://hooks.slack.com/services/T000/B000/xxxx"
+          />
+          <div class="row">
+            <button id="webhook-save" class="btn btn--ghost" type="button">저장</button>
+            <button id="webhook-clear" class="btn btn--ghost btn--danger" type="button">삭제</button>
+          </div>
+          <p class="hint">
+            이 주소는 이 기기 브라우저(localStorage)에만 저장됩니다. 저장소(깃허브)에는 절대
+            올라가지 않습니다.
+          </p>
+        </div>
+      </details>
+
+      <section class="card card--memo">
+        <label class="field-label" for="memo">메모</label>
+        <textarea
+          id="memo"
+          class="textarea"
+          rows="6"
+          placeholder="보낼 내용을 입력하거나 마이크로 말하세요."
+          enterkeyhint="done"
+        ></textarea>
+        <div class="memo-foot">
+          <span id="memo-count" class="counter">0자</span>
+          <button id="mic" class="btn btn--ghost" type="button" aria-pressed="false">
+            <span class="mic-icon" aria-hidden="true">🎙</span>
+            <span id="mic-label">음성 입력 (마이크)</span>
+          </button>
+        </div>
+        <p id="mic-status" class="hint hint--hidden" role="status"></p>
+      </section>
+
+      <button id="send" class="btn btn--primary" type="button">슬랙 #secretary-memo 전송</button>
+      <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+
+      <section class="card card--history">
+        <div class="history-head">
+          <h2>최근 전송</h2>
+          <button id="history-clear" class="link-btn" type="button">지우기</button>
+        </div>
+        <ul id="history" class="history"></ul>
+      </section>
+
+      <footer class="foot">
+        <span>Even Hub SDK 0.0.16 · GitHub Pages</span>
+      </footer>
+    </main>
+  </body>
+</html>
