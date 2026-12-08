@@ -101,17 +101,17 @@ function refreshSlackPill(): void {
   el.webhookSummary.classList.toggle('is-ok', on);
 }
 
-function currentView(status: string): GlassesView {
+function currentView(status: string, memoOverride?: string): GlassesView {
   return {
     hookReady: isValidWebhook(webhook),
     status,
-    memo: el.memo.value,
+    memo: memoOverride ?? el.memo.value,
   };
 }
 
-async function pushToGlasses(status: string): Promise<void> {
+async function pushToGlasses(status: string, memoOverride?: string): Promise<void> {
   if (!glassesReady) return;
-  const ok = await renderGlasses(currentView(status));
+  const ok = await renderGlasses(currentView(status, memoOverride));
   if (!ok) {
     glassesReady = false;
     refreshG2Pill();
@@ -303,7 +303,7 @@ async function sendMemo(): Promise<void> {
     refreshCounter();
     setStatusLine(`#secretary-memo 전송 완료 · ${time}`, 'ok');
     showToast('슬랙으로 보냈습니다');
-    await pushToGlasses(`${glassesStatus}\n${memo.slice(0, 40)}`);
+    await pushToGlasses(glassesStatus, memo);
   } catch (error) {
     const reason = error instanceof Error ? error.name : 'unknown';
     glassesStatus = 'Send failed';
@@ -314,7 +314,7 @@ async function sendMemo(): Promise<void> {
       'error',
     );
     showToast('전송 실패', true);
-    await pushToGlasses(`Send failed\n${memo.slice(0, 40)}`);
+    await pushToGlasses(glassesStatus, memo);
   } finally {
     sending = false;
     el.send.disabled = false;

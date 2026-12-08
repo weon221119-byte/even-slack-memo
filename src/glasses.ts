@@ -96,25 +96,32 @@ export async function connectGlasses(timeoutMs = 3500): Promise<GlassesSession |
   return session;
 }
 
-/** Subscribe to glasses tap events (click / double click on the text container). */
+/** Subscribe to glasses events: single tap re-draws, double tap exits (QA requires it). */
 export function onGlassesTap(handler: () => void): () => void {
   const active = session;
   if (!active) return () => {};
   try {
     return active.bridge.onEvenHubEvent((event) => {
-      if (event.textEvent) {
-        const type = event.textEvent.eventType;
-        if (type === OsEventTypeList.CLICK_EVENT || type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+      const sys = event.sysEvent;
+      if (!sys) return;
+      // Hosts may omit the protobuf zero value for CLICK_EVENT.
+      const type = sys.eventType ?? OsEventTypeList.CLICK_EVENT;
+      switch (type) {
+        case OsEventTypeList.CLICK_EVENT:
           handler();
-        }
-      }
-      if (event.sysEvent?.eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
-        // The glasses page may have been torn down; recreate it on next render.
-        pageCreated = false;
-        void renderGlasses(lastView);
-      }
-      if (event.menuItemClickEvent) {
-        handler();
+          break;
+        case OsEventTypeList.DOUBLE_CLICK_EVENT:
+          // Exit mode 1 shows the system confirmation dialog, which the root page needs.
+          pageCreated = false;
+          void active.bridge.shutDownPageContainer(1).catch(() => undefined);
+          break;
+        case OsEventTypeList.FOREGROUND_ENTER_EVENT:
+          // The glasses page may have been torn down; recreate it.
+          pageCreated = false;
+          void renderGlasses(lastView);
+          break;
+        default:
+          break;
       }
     });
   } catch {
