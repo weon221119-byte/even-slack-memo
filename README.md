@@ -4,7 +4,7 @@ Even Realities G2 안경에서 짧은 메모를 슬랙 `#secretary-memo`로 바�
 
 - 라이브: <https://weon221119-byte.github.io/even-slack-memo/>
 - 스택: Vite + TypeScript, `@evenrealities/even_hub_sdk@0.0.16` (CDN 없이 번들에 포함)
-- 배포: `main` 브랜치 `docs/` 폴더 → GitHub Pages
+- 배포: `main`의 `docs/`가 빌드 결과이고, 그 내용을 `gh-pages` 브랜치 루트로 올려 GitHub Pages가 서빙합니다.
 
 ## 쓰는 방법
 
@@ -46,10 +46,18 @@ fetch(webhookUrl, {
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # 타입 검사 + docs/ 로 빌드 (base: './')
+npm run deploy   # docs/ 를 gh-pages 브랜치로 밀어 배포
 ```
 
-`npm run build` 결과가 `docs/`에 나오고, 그 폴더가 그대로 GitHub Pages에 올라갑니다.
 `base: './'` 이므로 `/even-slack-memo/` 같은 하위 경로와 일반 브라우저에서도 동작합니다.
+
+### 배포 메모
+
+- Pages 설정: 소스 브랜치 `gh-pages` / 루트(`/`), `build_type: legacy`.
+- 이 저장소의 GitHub App 토큰에는 Pages 권한이 없어서 `gh api .../pages` 로는 설정할 수 없습니다.
+  대신 `gh-pages` 브랜치를 처음 밀었을 때 GitHub가 Pages를 자동으로 켰습니다. 설정을 바꾸려면
+  저장소 **Settings → Pages** 에서 직접 바꿔야 합니다.
+- 빌드 결과를 바꿨다면 `npm run deploy` 한 번이면 사이트가 갱신됩니다(1~3분 소요).
 
 ## 파일
 
@@ -60,7 +68,8 @@ npm run build    # 타입 검사 + docs/ 로 빌드 (base: './')
 | `src/slack.ts` | 웹훅 검증과 `no-cors` 전송 |
 | `src/speech.ts` | `SpeechRecognition`(ko-KR) 래퍼, 미지원 시 대체 안내 |
 | `src/storage.ts` | `localStorage`에 웹훅·최근 기록 저장 |
-| `docs/` | 빌드 산출물 (GitHub Pages 소스) |
+| `docs/` | 빌드 산출물 (`gh-pages`로 배포되는 내용) |
+| `scripts/deploy.sh` | 빌드 후 `gh-pages` 브랜치로 퍼블리시 |
 
 ## 알려진 한계
 

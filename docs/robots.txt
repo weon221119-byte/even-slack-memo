@@ -1,0 +1,1 @@
+Even Realities G2 Slack memo prototype. GitHub Pages build output lives in docs/.
