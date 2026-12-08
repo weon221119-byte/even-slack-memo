@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --port 4173",
-    "deploy": "sh scripts/deploy.sh"
+    "deploy": "sh scripts/deploy.sh",
+    "test": "sh test/run.sh"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "0.0.16"

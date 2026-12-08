@@ -77,7 +77,8 @@ fetch(webhookUrl, {
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # 타입 검사 + docs/ 로 빌드 (base: './')
-npm run deploy   # docs/ 를 gh-pages 브랜치로 밀어 배포
+npm run deploy   # docs/ 를 gh-pages 브랜치로 밀어 배포 (gud/ 는 보존)
+npm test         # 5초 자동 꺼짐 로직 검사 (가짜 브리지, 실기기 불필요)
 ```
 
 `base: './'` 이므로 `/even-slack-memo/` 같은 하위 경로와 일반 브라우저에서도 동작합니다.
@@ -105,7 +106,8 @@ npm run deploy   # docs/ 를 gh-pages 브랜치로 밀어 배포
 | `src/storage.ts` | `localStorage`에 웹훅·최근 기록 저장 |
 | `app.json` | Even Hub 매니페스트 (패키징 필수) |
 | `docs/` | 빌드 산출물 (`gh-pages`로 배포되는 내용) |
-| `scripts/deploy.sh` | 빌드 후 `gh-pages` 브랜치로 퍼블리시 |
+| `scripts/deploy.sh` | 빌드 후 `gh-pages` 브랜치로 퍼블리시 (`gud/` 보존) |
+| `test/` | `@evenrealities/even_hub_sdk` 를 가짜로 바꿔 5초 자동 꺼짐을 검사하는 Node 테스트 |
 
 ## 알려진 한계
 
