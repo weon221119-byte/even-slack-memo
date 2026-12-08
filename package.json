@@ -1,12 +1,12 @@
 {
   "name": "even-slack-memo",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
-  "description": "Even Realities G2 prototype: quick memo -> Slack #secretary-memo",
+  "description": "Even Realities G2: long-press → auto dictation → 5s silence → Slack #secretary-memo → 5s auto-off",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --port 4173",
     "deploy": "sh scripts/deploy.sh",

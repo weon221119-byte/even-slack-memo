@@ -30,6 +30,19 @@
         </div>
       </header>
 
+      <section class="card card--listen">
+        <div class="listen-head">
+          <h2>자동 듣기</h2>
+          <span id="listen-state" class="listen-state">대기</span>
+        </div>
+        <p id="listen-detail" class="hint">앱을 열면 바로 듣기 시작합니다. 말이 끝나고 5초 조용하면 전송합니다.</p>
+        <div class="row">
+          <button id="listen-retry" class="btn btn--ghost" type="button">다시 듣기</button>
+          <button id="mic-probe" class="btn btn--ghost" type="button">안경 마이크 테스트</button>
+        </div>
+        <p id="probe-result" class="hint hint--hidden" role="status"></p>
+      </section>
+
       <details id="webhook-panel" class="card card--settings">
         <summary>
           <span>Slack Webhook URL</span>
@@ -89,7 +102,7 @@
       </section>
 
       <footer class="foot">
-        <span>Even Hub SDK 0.0.16 · GitHub Pages</span>
+        <span>v0.1.2 · Even Hub SDK 0.0.16 · GitHub Pages</span>
       </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>

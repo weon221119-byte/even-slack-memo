@@ -134,6 +134,50 @@ body {
   overflow: hidden;
 }
 
+.card--listen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.listen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.listen-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.listen-state {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.listen-state.is-ok {
+  color: var(--accent);
+  border-color: rgba(61, 220, 151, 0.45);
+  background: rgba(61, 220, 151, 0.1);
+}
+
+.listen-state.is-error {
+  color: var(--danger);
+  border-color: rgba(255, 107, 107, 0.45);
+  background: rgba(255, 107, 107, 0.1);
+}
+
+.hint.is-ok {
+  color: var(--accent);
+}
+
 .card--settings > summary {
   list-style: none;
   cursor: pointer;

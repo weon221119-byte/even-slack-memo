@@ -2,19 +2,28 @@
   "package_id": "com.wonjiheon.slackmemo",
   "edition": "202601",
   "name": "Slack Memo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
       "desc": "Sends the memo to the Slack Incoming Webhook URL the user saved in settings.",
-      "whitelist": ["https://hooks.slack.com"]
+      "whitelist": [
+        "https://hooks.slack.com"
+      ]
     },
     {
       "name": "phone-microphone",
-      "desc": "Lets the user dictate a memo with voice input on the phone."
+      "desc": "Lets the user dictate a memo with the Web Speech API on the phone."
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Reads the G2 four-mic PCM for the on-device microphone check and the planned hands-free dictation."
     }
   ],
-  "supported_languages": ["ko", "en"]
+  "supported_languages": [
+    "ko",
+    "en"
+  ]
 }

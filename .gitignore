@@ -6,3 +6,4 @@ node_modules/
 .vite/
 *.ehpk
 .test-build/
+.docs-gud-stash/

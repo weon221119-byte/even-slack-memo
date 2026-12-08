@@ -24,8 +24,10 @@ trap 'rm -rf "$tmp"' EXIT
 git clone -q --branch "$branch" --single-branch "$remote" "$tmp/site"
 
 # Replace only the Slack Memo root files (and .git) with the fresh build.
+# gud/ is left untouched: it is another app's build, published from a different
+# repository, and this script must never overwrite or delete it.
 find "$tmp/site" -mindepth 1 -maxdepth 1 ! -name .git ! -name gud -exec rm -rf {} +
-cp -R docs/. "$tmp/site"/
+(cd docs && tar cf - --exclude=./gud --exclude=gud .) | (cd "$tmp/site" && tar xf -)
 
 if [ ! -f "$tmp/site/gud/index.html" ]; then
   echo "gud/index.html is missing from the publish tree — aborting." >&2

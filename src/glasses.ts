@@ -7,9 +7,17 @@
  * `waitForEvenAppBridge()` only resolves inside the Even App WebView, so every
  * call here is guarded by a timeout: in a normal mobile browser the page keeps
  * working as a plain web app.
+ *
+ * Audio: SDK 0.0.16 delivers the glasses 4-mic array as PCM 16 kHz, signed
+ * 16-bit little-endian, mono through `audioEvent`, after
+ * `createStartUpPageContainer` succeeded and `audioControl(true, Glasses)` was
+ * accepted (permission `g2-microphone`). `probeGlassesMic()` below proves that
+ * path on a real device in two seconds; the memo text itself still needs an STT
+ * service, which a WebView cannot provide on its own.
  */
 
 import {
+  AudioInputSource,
   CreateStartUpPageContainer,
   OsEventTypeList,
   TextContainerProperty,
@@ -37,13 +45,73 @@ export type GlassesSession = {
 export type GlassesView = {
   hookReady: boolean;
   status: string;
+  /** Optional second short line: what happens next (e.g. 5s silence → send). */
+  hint?: string;
   memo: string;
+};
+
+export type GlassesAudioFrame = {
+  pcm: Uint8Array;
+  source: string | null;
 };
 
 let session: GlassesSession | null = null;
 let pageCreated = false;
 let lastView: GlassesView = { hookReady: false, status: 'Ready', memo: '' };
 let autoOffTimer = 0;
+
+/* ------------------------------------------------------------------ */
+/* Glasses events: one subscription, dispatched to the listeners       */
+/* ------------------------------------------------------------------ */
+
+let eventUnsub: (() => void) | null = null;
+let tapHandler: (() => void) | null = null;
+const audioListeners = new Set<(frame: GlassesAudioFrame) => void>();
+
+function ensureEventHandlers(): void {
+  const active = session;
+  if (!active || eventUnsub) return;
+  try {
+    eventUnsub = active.bridge.onEvenHubEvent((event) => {
+      const audio = event.audioEvent;
+      if (audio) {
+        const pcm = audio.audioPcm;
+        if (pcm && pcm.length > 0) {
+          for (const listener of Array.from(audioListeners)) {
+            listener({ pcm, source: audio.source ?? null });
+          }
+        }
+        return;
+      }
+
+      const sys = event.sysEvent;
+      if (!sys) return;
+      // Hosts may omit the protobuf zero value for CLICK_EVENT.
+      const type = sys.eventType ?? OsEventTypeList.CLICK_EVENT;
+      switch (type) {
+        case OsEventTypeList.CLICK_EVENT:
+          tapHandler?.();
+          break;
+        case OsEventTypeList.DOUBLE_CLICK_EVENT:
+          // Exit mode 1 shows the system confirmation dialog, which the root page needs.
+          cancelAutoOff();
+          pageCreated = false;
+          void active.bridge.shutDownPageContainer(1).catch(() => undefined);
+          break;
+        case OsEventTypeList.FOREGROUND_ENTER_EVENT:
+          // The glasses page may have been torn down; recreate it.
+          cancelAutoOff();
+          pageCreated = false;
+          void renderGlasses(lastView);
+          break;
+        default:
+          break;
+      }
+    });
+  } catch {
+    eventUnsub = null;
+  }
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   return new Promise<T | null>((resolve) => {
@@ -98,42 +166,95 @@ export async function connectGlasses(timeoutMs = 3500): Promise<GlassesSession |
     /* optional */
   }
 
+  ensureEventHandlers();
   return session;
 }
 
 /** Subscribe to glasses events: single tap re-draws, double tap exits (QA requires it). */
 export function onGlassesTap(handler: () => void): () => void {
+  if (!session) return () => {};
+  tapHandler = handler;
+  ensureEventHandlers();
+  return () => {
+    if (tapHandler === handler) tapHandler = null;
+  };
+}
+
+/** Subscribe to glasses microphone PCM frames (only while the mic is open). */
+export function onGlassesAudio(listener: (frame: GlassesAudioFrame) => void): () => void {
+  if (!session) return () => {};
+  audioListeners.add(listener);
+  ensureEventHandlers();
+  return () => {
+    audioListeners.delete(listener);
+  };
+}
+
+export type MicProbeReason = 'ok' | 'no-bridge' | 'no-page' | 'denied' | 'no-audio' | 'error';
+
+export type MicProbe = {
+  ok: boolean;
+  frames: number;
+  peak: number;
+  reason: MicProbeReason;
+};
+
+/**
+ * Open the glasses mic for a moment and count the PCM frames that come back.
+ *
+ * This answers the one question a WebView cannot answer by itself: does
+ * `audioControl(true, Glasses)` actually work on this device, or is the
+ * permission missing? It never sends audio anywhere and it always closes the
+ * mic again.
+ */
+export async function probeGlassesMic(durationMs = 2000): Promise<MicProbe> {
   const active = session;
-  if (!active) return () => {};
-  try {
-    return active.bridge.onEvenHubEvent((event) => {
-      const sys = event.sysEvent;
-      if (!sys) return;
-      // Hosts may omit the protobuf zero value for CLICK_EVENT.
-      const type = sys.eventType ?? OsEventTypeList.CLICK_EVENT;
-      switch (type) {
-        case OsEventTypeList.CLICK_EVENT:
-          handler();
-          break;
-        case OsEventTypeList.DOUBLE_CLICK_EVENT:
-          // Exit mode 1 shows the system confirmation dialog, which the root page needs.
-          cancelAutoOff();
-          pageCreated = false;
-          void active.bridge.shutDownPageContainer(1).catch(() => undefined);
-          break;
-        case OsEventTypeList.FOREGROUND_ENTER_EVENT:
-          // The glasses page may have been torn down; recreate it.
-          cancelAutoOff();
-          pageCreated = false;
-          void renderGlasses(lastView);
-          break;
-        default:
-          break;
-      }
-    });
-  } catch {
-    return () => {};
+  if (!active) return { ok: false, frames: 0, peak: 0, reason: 'no-bridge' };
+  if (!pageCreated) {
+    const drew = await renderGlasses(lastView);
+    if (!drew) return { ok: false, frames: 0, peak: 0, reason: 'no-page' };
   }
+
+  let frames = 0;
+  let peak = 0;
+  // One sample in every ~64 bytes is enough to tell speech from a dead mic.
+  const step = 128;
+  const off = onGlassesAudio((frame) => {
+    frames += 1;
+    const pcm = frame.pcm;
+    for (let i = 0; i + 1 < pcm.length; i += step) {
+      const sample = ((pcm[i] | (pcm[i + 1] << 8)) << 16) >> 16;
+      const level = Math.abs(sample);
+      if (level > peak) peak = level;
+    }
+  });
+
+  let opened = false;
+  try {
+    opened = await active.bridge.audioControl(true, AudioInputSource.Glasses);
+  } catch {
+    opened = false;
+  }
+  if (!opened) {
+    off();
+    return { ok: false, frames: 0, peak: 0, reason: 'denied' };
+  }
+
+  await new Promise<void>((resolve) => window.setTimeout(resolve, Math.max(600, durationMs)));
+
+  try {
+    await active.bridge.audioControl(false);
+  } catch {
+    /* closing is best effort */
+  }
+  off();
+
+  return {
+    ok: frames > 0,
+    frames,
+    peak,
+    reason: frames > 0 ? 'ok' : 'no-audio',
+  };
 }
 
 function clampLine(text: string, max: number): string {
@@ -145,13 +266,10 @@ function clampLine(text: string, max: number): string {
 export function buildDisplayContent(view: GlassesView): string {
   const hookLine = view.hookReady ? 'hook: SET' : 'hook: NOT SET';
   const memoLine = clampLine(view.memo, 96);
-  return [
-    'SLACK MEMO',
-    hookLine,
-    '',
-    clampLine(view.status, 48),
-    memoLine ? `> ${memoLine}` : '> (no memo)',
-  ].join('\n');
+  const lines = ['SLACK MEMO', hookLine, '', clampLine(view.status, 40)];
+  if (view.hint) lines.push(clampLine(view.hint, 44));
+  lines.push(memoLine ? `> ${memoLine}` : '> (no memo)');
+  return lines.join('\n');
 }
 
 /**

@@ -21,16 +21,23 @@ export const OsEventTypeList = {
   FOREGROUND_ENTER_EVENT: 3,
 } as const;
 
+export const AudioInputSource = {
+  Glasses: 'glasses',
+  Phone: 'phone',
+} as const;
+
 export const calls = {
   create: 0,
   upgrade: 0,
   shutDown: [] as number[],
+  audio: [] as boolean[],
 };
 
 export function resetCalls(): void {
   calls.create = 0;
   calls.upgrade = 0;
   calls.shutDown = [];
+  calls.audio = [];
 }
 
 let eventHandler: ((event: { sysEvent?: { eventType?: number } }) => void) | null = null;
@@ -58,6 +65,10 @@ const fakeBridge = {
   },
   shutDownPageContainer: async (mode?: number) => {
     calls.shutDown.push(mode ?? 0);
+    return true;
+  },
+  audioControl: async (open: boolean) => {
+    calls.audio.push(open);
     return true;
   },
   setLocalStorage: async () => true,
