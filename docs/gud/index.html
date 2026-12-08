@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      body { font: 16px/1.55 system-ui, sans-serif; color: #192d27; background: #f6faf8; margin: 0 }
+      main { max-width: 42rem; padding: 1.5rem; margin: auto }
+      fieldset, details { border: 1px solid #adbbb5; border-radius: .5rem; margin: 1rem 0; padding: 1rem }
+      label { display: block; margin: .45rem 0 } input, select, button { font: inherit; padding: .25rem }
+      #report-history ol { padding-left: 0; list-style: none }
+      #report-history li details { border: 0; padding: .5rem 0; margin: 0 }
+      #report-history dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem }
+      #report-history dd { margin: 0; font-variant-numeric: tabular-nums }
+      button { cursor: pointer } output { display: block; margin: .5rem 0 }
+      #situation-sim { border: 1px solid #4b7a68; border-radius: .5rem; margin: 1rem 0; padding: .75rem 1rem; background: #edf6f1 }
+      #situation-sim h2 { font-size: 1.05rem; margin: .25rem 0 .5rem }
+      #situation-buttons { display: flex; flex-wrap: wrap; gap: .4rem }
+      #situation-buttons button { font-size: .9rem; padding: .4rem .6rem; border: 1px solid #4b7a68; background: #fff; border-radius: .4rem }
+      #situation-buttons button:disabled { opacity: .55; cursor: wait }
+      #situation-result { white-space: pre-line; font-size: .9rem }
+      #situation-capabilities { display: block; color: #8a4b00 }
+      #vehicle-list .vehicle-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .35rem 0 }
+      #vehicle-list .vehicle-row label { display: flex; align-items: center; gap: .35rem; margin: 0; flex: 1 1 15rem }
+      #vehicle-list .vehicle-row button { font-size: .85rem; padding: .2rem .45rem }
+      .vehicle-plate-missing { color: #8a4b00 }
+      .vehicle-tag { color: #8a4b00; font-size: .85rem }
+      .vehicle-vin { color: #4b7a68; font-size: .85rem }
+      #vehicle-empty { color: #8a4b00 }
+    </style>
+    <title>GUD (Glass-Up Display)</title>
+    <script type="module" crossorigin src="./assets/index-arVi8C_h.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>GUD (Glass-Up Display)</h1>
+      <p id="status" role="status">Even Hub 연결을 기다리는 중입니다.</p>
+      <section id="situation-sim" aria-labelledby="situation-title" hidden>
+        <h2 id="situation-title">상황 시뮬레이션 <small>Mock Worker 전용</small></h2>
+        <div id="situation-buttons"></div>
+        <output id="situation-result" role="status">버튼을 누르면 안경 상태가 그 상황으로 바뀝니다.</output>
+        <small id="situation-capabilities" hidden></small>
+      </section>
+      <p>탭하거나 위아래로 스와이프하면 다음 화면(차량 상태 · 통합 주행 HUD · 슈퍼차저 · 일정·브리핑)으로 이동합니다. 두 번 탭하면 종료 여부를 묻습니다.</p>
+      <p>안경 화면 어디서든 안경다리를 길게 누르면 녹음이 시작되고, 다시 길게 누르면 전송합니다.</p>
+      <fieldset>
+        <legend>요금제</legend>
+        <p><strong>첫 30일은 Pro 무료 체험</strong>입니다. 체험 뒤 Free에서는 주행 HUD·밝기·차 찾기(주차 메모 음성 기록 포함)·R1 퀵액션 2개를 쓰고, 음성 명령·복합 매크로·출발 브리핑·예상 주차요금·슈퍼차저·주행 리포트·S3XY 프리셋은 Pro 구독으로 이어집니다.</p>
+      </fieldset>
+      <fieldset>
+        <legend>HUD 설정</legend>
+        <label><input id="minimal" type="checkbox"> 최소 HUD를 기본으로</label>
+        <label><input id="character-animation" type="checkbox" checked> 캐릭터 애니메이션</label>
+        <label>캐릭터 크기 <select id="character-size"><option value="normal">기본 (96×64px)</option><option value="large">확대 (128×80px)</option></select></label>
+        <label>폰 내비 <select id="map"><option value="off">사용 안 함</option><option value="tmap">티맵</option><option value="naver">네이버지도</option></select></label>
+        <label><input id="demo" type="checkbox"> Mock Worker에서 예시 일정 사용</label>
+        <label>저전력 슈퍼차저 안내 <select id="low-battery"></select></label>
+        <small>설정한 배터리 % 이하로 내려가면 통합 주행 HUD와 상태 화면에 가장 가까운 슈퍼차저 요약이 먼저 뜹니다.</small>
+      </fieldset>
+      <fieldset>
+        <legend>상황별 1순위 화면</legend>
+        <label>탑승 전·원격 <select id="priority-remote"></select></label>
+        <label>탑승·주행 중 <select id="priority-driving"></select></label>
+        <label>저전력 <select id="priority-lowBattery"></select></label>
+        <small>상황이 바뀔 때 그 상황의 1순위 화면을 엽니다. 직접 넘긴 화면은 다음 상황 변화까지 유지됩니다.</small>
+      </fieldset>
+      <fieldset>
+        <legend>음성 · R1 퀵액션</legend>
+        <p>음성 명령과 R1 퀵액션은 따로 화면을 차지하지 않고, 어느 화면에서든 바로 열립니다.</p>
+        <p><button type="button" id="voice-test">지금 음성 명령 테스트</button></p>
+        <output id="voice-state" role="status">대기</output>
+        <small>안경다리를 길게 누른 것과 같은 동작입니다. 위험한 명령은 서버가 확인 단계를 먼저 띄우고, 최근 명령 두 건까지 안경에 남습니다.</small>
+        <label>R1 더블탭 <select id="ring-double"></select></label>
+        <label>R1 길게 누르기 <select id="ring-long"></select></label>
+        <p><button type="button" id="ring-preview">안경에서 퀵액션 메뉴 열기</button></p>
+        <small>메뉴가 열리면 탭으로 다음 항목, 두 번 탭으로 실행, 길게 누르면 닫습니다.</small>
+        <p>P단 메뉴: <span id="ring-park"></span><br>D단 메뉴: <span id="ring-drive"></span></p>
+      </fieldset>
+      <fieldset id="vehicles">
+        <legend>내 차량 · 번호판</legend>
+        <p>상태를 볼 차량을 고르고, 어느 차량의 번호판을 안경 위쪽에 띄울지 정할 수 있습니다.</p>
+        <div id="vehicle-list" role="radiogroup" aria-label="상태를 볼 차량"></div>
+        <small id="vehicle-empty" hidden>등록된 차량이 없습니다. 아래에서 첫 차량을 추가하세요.</small>
+        <label>번호판 표시 대상 <select id="plate-vehicle"></select></label>
+        <label>번호판 표시 <select id="plate-mode"><option value="off">꺼짐</option><option value="rental">대차·렌트 시</option><option value="always">항상 표시</option></select></label>
+        <form id="vehicle-form">
+          <label>이름 <input name="name" maxlength="20" placeholder="예: 내 모델 3"></label>
+          <label>번호판 <input name="plate" maxlength="12" placeholder="예: 05하 1945"></label>
+          <label>VIN (선택, 최대 17자) <input name="vin" maxlength="17" autocomplete="off" spellcheck="false" placeholder="예: 5YJ3E1EA1PF000001"></label>
+          <label><input name="rental" type="checkbox"> 대차·렌트 차량</label>
+          <p><button type="submit" id="vehicle-save">차량 추가</button>
+            <button type="button" id="vehicle-clear" hidden>수정 취소</button></p>
+        </form>
+        <small>라디오로 고른 차량의 상태를 조회하고, 표시 대상으로 고른 차량의 번호판을 표시 규칙대로 차량 상태 화면 위쪽에 띄웁니다. VIN은 서버에 등록된 차량일 때만 실제 상태로 연결되며, VIN을 비워 둔 차량은 서버 기본 차량으로 조회됩니다.</small>
+      </fieldset>
+      <fieldset>
+        <legend>차 찾기 · 전조등</legend>
+        <label>깜빡임 횟수 <select id="find-car-count"><option value="2">2회</option><option value="3">3회</option></select></label>
+        <label>간격 <select id="find-car-interval"><option value="2000">2초</option><option value="2500" selected>2.5초</option><option value="3000">3초</option></select></label>
+      </fieldset>
+      <details id="parking-note">
+        <summary>차 찾기 · 주차 메모</summary>
+        <fieldset>
+          <legend>프로 · 예상 주차요금</legend>
+          <label><input id="parking-ev-discount" type="checkbox"> 전기차 50% 감면 적용</label>
+          <label><input id="parking-fee-display" type="checkbox" checked> 주차요금 표시</label>
+          <small>P단에서 확인된 주차 시간과 가까운 주차장 요금을 한 줄로 보여 줍니다. 첫 30일 무료 체험 뒤에는 Pro 구독에서 켜집니다.</small>
+        </fieldset>
+        <p>현재 주차 위치 <strong data-saved></strong></p>
+        <button type="button" data-refresh>다시 조회</button>
+        <form><fieldset disabled><legend>층 · 구역 · 기둥</legend>
+          <label>층 <input name="floor" maxlength="12" placeholder="지하 3층 또는 B3"></label>
+          <label>구역 <input name="zone" maxlength="8" placeholder="B"></label>
+          <label>기둥·자리 번호 <input name="number" maxlength="8" placeholder="12"></label>
+          <button type="submit">메모 저장</button>
+          <button type="button" data-clear>메모 초기화</button>
+          <label><input name="keep" type="checkbox"> 다음 주행에도 메모 유지</label>
+        </fieldset></form>
+        <section data-history hidden>
+          <h3>최근 주차 메모</h3><ol></ol>
+          <h3>자주 가는 주차장</h3><ul></ul>
+        </section>
+        <output role="status"></output>
+      </details>
+      <fieldset><legend>캘린더 파일</legend>
+        <label>오늘 남은 방문 일정 가져오기 <input id="ics" type="file" accept=".ics,text/calendar"></label>
+        <small>이 기기에서만 읽습니다. 장소가 있는 시간 지정 일정을 가져오며, 다시 가져오면 이전 ICS 일정을 교체합니다.</small>
+      </fieldset>
+      <details>
+        <summary>거래처 주소 · 방문 일정 직접 입력</summary>
+        <form id="visit">
+          <label>거래처 <input name="place" required maxlength="60"></label>
+          <label>주소 <input name="address" required maxlength="160"></label>
+          <label>위도 <input name="lat" required type="number" step="any" min="-90" max="90"></label>
+          <label>경도 <input name="lon" required type="number" step="any" min="-180" max="180"></label>
+          <button type="button" id="save-place">거래처 주소만 저장</button>
+          <label>방문 시각 <input name="visit" type="datetime-local" required></label>
+          <label>출발 시각 <input name="leave" type="datetime-local" required></label>
+          <button>이 기기에 일정 저장</button>
+        </form>
+      </details>
+      <details id="preset-panel">
+        <summary>S3XY 프리셋</summary>
+        <p>설정 변경은 S3XY 앱에서 직접 합니다. S3XY 앱 → Buttons / Knob에서 배치를 확인하세요.</p>
+        <form id="preset-form">
+          <fieldset id="preset-controls">
+            <legend>프로 · 추천 및 구성 기록</legend>
+            <label>차종 <select name="model"></select></label>
+            <label>주행 패턴 <select name="pattern"></select></label>
+            <fieldset id="preset-devices"><legend>보유 기기</legend></fieldset>
+            <fieldset id="preset-favorites"><legend>자주 쓰는 기능</legend></fieldset>
+            <button type="submit">추천 보기</button>
+            <div id="preset-editor" hidden>
+              <label>슬롯 그룹 <select id="preset-group"></select></label>
+              <div id="preset-slots"></div>
+              <button type="button" id="preset-preview">안경에서 보기</button>
+              <label>프리셋 이름 <input name="preset-name" maxlength="40"></label>
+              <button type="button" id="preset-save">구성 저장</button>
+            </div>
+            <p><button type="button" id="preset-list">저장 목록</button></p>
+            <div id="preset-saved" hidden>
+              <label>저장한 구성 <select id="preset-choice"></select></label>
+              <button type="button" id="preset-load">불러오기</button>
+            </div>
+          </fieldset>
+        </form>
+        <output id="preset-feedback" role="status"></output>
+      </details>
+      <form id="quiet"><fieldset><legend>주차 알림 무음 시간</legend>
+        <label>시작 <input name="start" type="time" required value="22:00"></label>
+        <label>종료 <input name="end" type="time" required value="07:00"></label>
+        <label>시간대 <input name="zone" required value="Asia/Seoul"></label>
+        <button>차량 알림 설정 저장</button>
+      </fieldset></form>
+      <details id="ota-notes">
+        <summary>OTA 업데이트</summary>
+        <button type="button" id="ota-read">업데이트 조회</button>
+        <p id="ota-status" role="status"></p>
+        <div id="ota-detail"></div>
+      </details>
+      <details id="report-history">
+        <summary>주행·충전 기록</summary>
+        <label>조회 기간 <select><option value="recent">최근 주행·충전·메모</option><option value="today">오늘의 구간 메모</option><option value="weekly">이번 주 요약</option></select></label>
+        <button type="button" data-refresh>새로고침</button>
+        <output aria-live="polite"></output>
+        <ol></ol>
+        <button type="button" data-next hidden>이전 기록 5건</button>
+      </details>
+      <output id="feedback" role="status"></output>
+    </main>
+  </body>
+</html>
