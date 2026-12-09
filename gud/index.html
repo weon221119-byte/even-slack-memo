@@ -28,9 +28,9 @@
       .vehicle-vin { color: #4b7a68; font-size: .85rem }
       #vehicle-empty { color: #8a4b00 }
     </style>
-      <link rel="icon" href="./icon.png">
-  <title>GUD (Glass-Up Display)</title>
-    <script type="module" crossorigin src="./assets/index-B1wN-wsr.js"></script>
+    <link rel="icon" href="./icon.png">
+    <title>GUD (Glass-Up Display)</title>
+    <script type="module" crossorigin src="./assets/index-CTmnRAMG.js"></script>
   </head>
   <body>
     <main>
@@ -45,7 +45,26 @@
         <button type="button" id="account-logout" hidden>로그아웃</button>
         <button type="button" id="account-retry" hidden>다시 확인</button>
       </fieldset>
-      <div id="phone-settings" hidden>
+      <fieldset id="hud-element-settings" hidden>
+        <legend>안경에 표시</legend>
+        <label>첫 화면 <select id="hud-entry-mode">
+          <option value="auto">자동 · 차량 연결 전에는 GPS</option>
+          <option value="gps">GPS 내비·속도계</option>
+        </select></label>
+        <label>미니맵 위치 <select id="hud-minimap-side">
+          <option value="auto">자동 · 기기 지역 기준</option>
+          <option value="left">왼쪽</option><option value="right">오른쪽</option>
+        </select></label>
+        <label><input id="minimal" type="checkbox"> 최소 HUD 프리셋</label>
+        <label><input name="speed" type="checkbox"> 속도</label>
+        <label><input name="limit" type="checkbox"> 제한속도</label>
+        <label><input name="turn" type="checkbox"> 회전 안내</label>
+        <label><input name="minimap" type="checkbox"> 미니맵</label>
+        <label><input name="battery" type="checkbox"> 배터리·주행가능거리</label>
+        <label><input name="character" type="checkbox"> 캐릭터</label>
+        <label><input name="alerts" type="checkbox"> 경고 배너</label>
+        <output role="status"></output>
+      </fieldset>
       <details id="promo-settings" hidden>
         <summary>프로모션 코드</summary>
         <p data-promo-plan aria-live="polite"></p>
@@ -57,6 +76,7 @@
           <output role="status">등록 전</output>
         </form>
       </details>
+      <div id="phone-settings" hidden>
       <section id="situation-sim" aria-labelledby="situation-title" hidden>
         <h2 id="situation-title">상황 시뮬레이션 <small>Mock Worker 전용</small></h2>
         <div id="situation-buttons"></div>
@@ -72,6 +92,7 @@
           <label>안내 문구 <input name="instruction" list="sim-nav-samples" value="400m 앞 좌회전" maxlength="256"></label>
           <datalist id="sim-nav-samples">
             <option value="300m 앞 좌회전"></option><option value="1.2km 앞 우회전"></option>
+            <option value="시청사거리에서 200m 앞 우회전 후 80m 뒤 좌회전"></option>
             <option value="유턴"></option><option value="목적지 부근"></option>
             <option value="200m 앞 회전교차로 3번째 출구"></option>
           </datalist>
@@ -98,7 +119,6 @@
       </fieldset>
       <fieldset>
         <legend>HUD 설정</legend>
-        <label><input id="minimal" type="checkbox"> 최소 HUD를 기본으로</label>
         <label><input id="character-animation" type="checkbox" checked> 캐릭터 애니메이션</label>
         <label>캐릭터 크기 <select id="character-size"><option value="normal">기본 (96×64px)</option><option value="large">확대 (128×80px)</option></select></label>
         <label>폰 내비 <select id="map"><option value="off">사용 안 함</option><option value="tmap">티맵</option><option value="naver">네이버지도</option><option value="osrm">내장 경로 · OSRM</option><option value="kakao">내장 경로 · 카카오</option><option value="google">내장 경로 · Google</option></select></label>
@@ -188,6 +208,8 @@
           <label>위도 <input name="lat" required type="number" step="any" min="-90" max="90"></label>
           <label>경도 <input name="lon" required type="number" step="any" min="-180" max="180"></label>
           <button type="button" id="save-place">거래처 주소만 저장</button>
+          <button type="button" id="gps-route-start" hidden>이 좌표로 내장 경로 시작</button>
+          <button type="button" id="gps-route-stop" hidden>내장 경로 종료</button>
           <label>방문 시각 <input name="visit" type="datetime-local" required></label>
           <label>출발 시각 <input name="leave" type="datetime-local" required></label>
           <label>예상 주행 거리 (km, 선택) <input name="distanceKm" type="number" min="0" step="any" inputmode="decimal"></label>
