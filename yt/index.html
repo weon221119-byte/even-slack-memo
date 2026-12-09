@@ -9,8 +9,8 @@
     <meta name="theme-color" content="#0b0f14" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>YT Sub · Even G2 유튜브 자막</title>
-    <script type="module" crossorigin src="./assets/index-DzMCDOS7.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-7CdSt-uG.css">
+    <script type="module" crossorigin src="./assets/index-DzDmoz_X.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BK-IuMtD.css">
   </head>
   <body>
     <main class="app">
@@ -35,6 +35,7 @@
       <section class="card card--player">
         <div class="player-frame" id="player-frame">
           <div id="player" class="player-host"></div>
+          <video id="local-video" class="local-video" playsinline controls hidden></video>
           <div id="player-fallback" class="player-fallback" hidden>
             <p id="player-fallback-text">유튜브 플레이어를 불러오지 못했습니다.</p>
             <button id="player-fallback-clock" class="btn btn--ghost" type="button">
@@ -72,6 +73,8 @@
             </select>
           </label>
           <button id="demo" class="btn btn--ghost" type="button">데모 재생</button>
+          <button id="pick-file" class="btn btn--ghost" type="button">내 영상 파일</button>
+          <input id="video-file" type="file" accept="video/*" hidden />
         </div>
 
         <div class="timeline">
