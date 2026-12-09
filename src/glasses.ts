@@ -57,6 +57,7 @@ export type GlassesAudioFrame = {
 
 let session: GlassesSession | null = null;
 let pageCreated = false;
+let audioOpen = false;
 let lastView: GlassesView = { hookReady: false, status: 'Ready', memo: '' };
 let autoOffTimer = 0;
 
@@ -96,6 +97,9 @@ function ensureEventHandlers(): void {
           // Exit mode 1 shows the system confirmation dialog, which the root page needs.
           cancelAutoOff();
           pageCreated = false;
+          // Never leave the four-mic array recording behind a closed page.
+          audioOpen = false;
+          void active.bridge.audioControl(false).catch(() => undefined);
           void active.bridge.shutDownPageContainer(1).catch(() => undefined);
           break;
         case OsEventTypeList.FOREGROUND_ENTER_EVENT:
@@ -131,6 +135,52 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 
 export function getSession(): GlassesSession | null {
   return session;
+}
+
+/* ------------------------------------------------------------------ */
+/* Glasses microphone (4-mic PCM, 16 kHz s16le mono)                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Open the glasses microphone. A page container must exist first: the host
+ * only starts pushing `audioEvent` PCM while this plugin has a page.
+ *
+ * Returns false when there is no bridge, no page, or the host refuses
+ * (`g2-microphone` permission / another app owns the mic). It is safe to call
+ * while already open.
+ */
+export async function openGlassesAudio(): Promise<boolean> {
+  const active = session;
+  if (!active) return false;
+  if (audioOpen) return true;
+
+  if (!pageCreated) {
+    const drew = await renderGlasses(lastView);
+    if (!drew) return false;
+  }
+
+  try {
+    audioOpen = await active.bridge.audioControl(true, AudioInputSource.Glasses);
+  } catch {
+    audioOpen = false;
+  }
+  return audioOpen;
+}
+
+/** Close the glasses microphone. Always safe; a closed mic stays closed. */
+export async function closeGlassesAudio(): Promise<void> {
+  const active = session;
+  audioOpen = false;
+  if (!active) return;
+  try {
+    await active.bridge.audioControl(false);
+  } catch {
+    /* closing is best effort */
+  }
+}
+
+export function isGlassesAudioOpen(): boolean {
+  return audioOpen;
 }
 
 /**
@@ -231,7 +281,7 @@ export async function probeGlassesMic(durationMs = 2000): Promise<MicProbe> {
 
   let opened = false;
   try {
-    opened = await active.bridge.audioControl(true, AudioInputSource.Glasses);
+    opened = await openGlassesAudio();
   } catch {
     opened = false;
   }
@@ -242,11 +292,7 @@ export async function probeGlassesMic(durationMs = 2000): Promise<MicProbe> {
 
   await new Promise<void>((resolve) => window.setTimeout(resolve, Math.max(600, durationMs)));
 
-  try {
-    await active.bridge.audioControl(false);
-  } catch {
-    /* closing is best effort */
-  }
+  await closeGlassesAudio();
   off();
 
   return {
@@ -349,6 +395,8 @@ export function scheduleAutoOff(ms: number = AUTO_OFF_MS): boolean {
     autoOffTimer = 0;
     // The host tears the container down; the next render must create it again.
     pageCreated = false;
+    audioOpen = false;
+    void active.bridge.audioControl(false).catch(() => undefined);
     void active.bridge.shutDownPageContainer(0).catch(() => undefined);
   }, ms);
 

@@ -2,24 +2,26 @@
   "package_id": "com.wonjiheon.slackmemo",
   "edition": "202601",
   "name": "Slack Memo",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
-      "desc": "Sends the memo to the Slack Incoming Webhook URL the user saved in settings.",
+      "desc": "Sends the memo to the Slack Incoming Webhook URL the user saved in settings, and uploads recorded audio to the selected STT provider (Groq or OpenAI) to be transcribed.",
       "whitelist": [
-        "https://hooks.slack.com"
+        "https://hooks.slack.com",
+        "https://api.groq.com",
+        "https://api.openai.com"
       ]
     },
     {
       "name": "phone-microphone",
-      "desc": "Lets the user dictate a memo with the Web Speech API on the phone."
+      "desc": "Fallback dictation with the Web Speech API on the phone when the glasses are not connected."
     },
     {
       "name": "g2-microphone",
-      "desc": "Reads the G2 four-mic PCM for the on-device microphone check and the planned hands-free dictation."
+      "desc": "Records the G2 four-mic PCM (16 kHz, s16le, mono) for hands-free dictation: speech is detected, silence ends the memo, and the WAV is transcribed by the STT provider the user chose."
     }
   ],
   "supported_languages": [

@@ -43,6 +43,38 @@
         <p id="probe-result" class="hint hint--hidden" role="status"></p>
       </section>
 
+      <details id="stt-panel" class="card card--settings">
+        <summary>
+          <span>STT (음성 인식)</span>
+          <span id="stt-summary" class="summary-hint">키 필요</span>
+        </summary>
+        <div class="settings-body">
+          <label class="field-label" for="stt-provider">STT Provider</label>
+          <select id="stt-provider" class="input select">
+            <option value="groq">Groq Whisper (무료)</option>
+            <option value="openai">OpenAI Whisper</option>
+          </select>
+          <label class="field-label" for="stt-key">STT API Key</label>
+          <input
+            id="stt-key"
+            class="input"
+            type="password"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="gsk_… 또는 sk-…"
+          />
+          <div class="row">
+            <button id="stt-save" class="btn btn--ghost" type="button">저장</button>
+            <button id="stt-clear" class="btn btn--ghost btn--danger" type="button">삭제</button>
+          </div>
+          <p id="stt-hint" class="hint">
+            안경 4-mic PCM을 Whisper로 받아쓰는 데 쓰는 본인 키입니다. 이 기기에만 저장되고
+            선택한 Provider에만 전송됩니다. Groq은 gsk_, OpenAI는 sk-로 시작합니다.
+          </p>
+        </div>
+      </details>
+
       <details id="webhook-panel" class="card card--settings">
         <summary>
           <span>Slack Webhook URL</span>
@@ -102,7 +134,7 @@
       </section>
 
       <footer class="foot">
-        <span>v0.1.2 · Even Hub SDK 0.0.16 · GitHub Pages</span>
+        <span>v0.1.3 · Even Hub SDK 0.0.16 · GitHub Pages</span>
       </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -1,33 +1,63 @@
 import './style.css';
 import { IDLE_MS, SILENCE_MS, SilenceAutoSend } from './autoflow';
+import { pcmDurationMs, rms, SilenceVad, WavRecorder, type VadFinish } from './audio';
 import {
   AUTO_OFF_MS,
   cancelAutoOff,
+  closeGlassesAudio,
   connectGlasses,
   describeDevice,
   getSession,
+  onGlassesAudio,
   onGlassesTap,
+  openGlassesAudio,
   probeGlassesMic,
   renderGlasses,
   scheduleAutoOff,
+  type GlassesAudioFrame,
   type GlassesView,
   type MicProbe,
 } from './glasses';
 import { isValidWebhook, MEMO_PREFIX, sendToSlack } from './slack';
 import { createSpeech, describeSpeechError, glassesSpeechError, speechSupported } from './speech';
 import {
+  isValidSttKey,
+  isSttProvider,
+  maskApiKey,
+  STT_PROVIDERS,
+  SttError,
+  sttGlassesError,
+  describeSttError,
+  transcribeAudio,
+  type SttErrorCode,
+  type SttProvider,
+} from './stt';
+import {
   clearHistory,
+  clearSttKey,
   clearWebhook,
   getHistory,
+  getSttKey,
+  getSttProvider,
   getWebhook,
   maskWebhook,
   pushHistory,
+  setSttKey,
+  setSttProvider,
   setWebhook,
   type HistoryItem,
 } from './storage';
 
 const MAX_MEMO = 3800; // Slack limits a message to ~4000 chars; keep margin for the prefix.
 const MAX_RESTARTS = 8; // iOS ends a recognition session on its own; keep the flow alive.
+
+// Glasses PCM path: whisper on a server needs a complete sentence, so the end
+// of speech is 2.5s of quiet (the brief asks for 2-3s), one memo is capped at
+// 30s, and an untouched mic gives up after 15s.
+const GLASSES_SILENCE_MS = 2500;
+const MAX_RECORD_MS = 30000;
+const NO_SPEECH_MS = 15000;
+const NO_AUDIO_MS = 4000;
 
 const el = {
   pillG2: document.getElementById('pill-g2') as HTMLSpanElement,
@@ -39,6 +69,13 @@ const el = {
   webhookSave: document.getElementById('webhook-save') as HTMLButtonElement,
   webhookClear: document.getElementById('webhook-clear') as HTMLButtonElement,
   webhookSummary: document.getElementById('webhook-summary') as HTMLSpanElement,
+  sttPanel: document.getElementById('stt-panel') as HTMLDetailsElement,
+  sttProvider: document.getElementById('stt-provider') as HTMLSelectElement,
+  sttKey: document.getElementById('stt-key') as HTMLInputElement,
+  sttSave: document.getElementById('stt-save') as HTMLButtonElement,
+  sttClear: document.getElementById('stt-clear') as HTMLButtonElement,
+  sttSummary: document.getElementById('stt-summary') as HTMLSpanElement,
+  sttHint: document.getElementById('stt-hint') as HTMLParagraphElement,
   listenState: document.getElementById('listen-state') as HTMLSpanElement,
   listenDetail: document.getElementById('listen-detail') as HTMLParagraphElement,
   listenRetry: document.getElementById('listen-retry') as HTMLButtonElement,
@@ -56,6 +93,8 @@ const el = {
 };
 
 let webhook = getWebhook();
+let sttProvider: SttProvider = getSttProvider();
+let sttKey = getSttKey();
 let glassesReady = false;
 let glassesStatus = 'Ready';
 let glassesHint = '';
@@ -68,12 +107,21 @@ let micFinalText = '';
 let toastTimer = 0;
 
 /** Where the hands-free flow is right now. */
-type ListenPhase = 'off' | 'listening' | 'sending' | 'sent' | 'error';
+type ListenPhase = 'off' | 'listening' | 'transcribing' | 'sending' | 'sent' | 'error';
 let phase: ListenPhase = 'off';
 let lastErrorCode = '';
 let restartCount = 0;
 let restartTimer = 0;
 let lastGlassesPush = 0;
+
+/* Glasses PCM recording state (only while `glassesPath` is true). */
+let glassesPath = false;
+let recorder: WavRecorder | null = null;
+let vad: SilenceVad | null = null;
+let stopAudioFeed: (() => void) | null = null;
+let audioFrames = 0;
+let frameWatchdog = 0;
+let lastMeterPush = 0;
 
 /* ------------------------------------------------------------------ */
 /* UI helpers                                                          */
@@ -133,6 +181,17 @@ function refreshSlackPill(): void {
   el.pillSlackText.textContent = on ? '웹훅 연결됨' : '웹훅 미설정';
   el.webhookSummary.textContent = on ? maskWebhook(webhook) : '설정 필요';
   el.webhookSummary.classList.toggle('is-ok', on);
+}
+
+function refreshSttUi(): void {
+  const info = STT_PROVIDERS[sttProvider];
+  const valid = isValidSttKey(sttProvider, sttKey);
+  el.sttProvider.value = sttProvider;
+  el.sttSummary.textContent = valid ? `${info.shortLabel} · ${maskApiKey(sttKey)}` : '키 필요';
+  el.sttSummary.classList.toggle('is-ok', valid);
+  el.sttHint.textContent = valid
+    ? `${info.label} · ${info.model}. ${info.freeNote} 키는 이 기기에만 저장됩니다.`
+    : `${info.label} · ${info.model}. ${info.keyHint} 형식의 API 키를 저장하면 안경 마이크 음성이 자동으로 받아써집니다.`;
 }
 
 function currentView(status: string, memoOverride?: string): GlassesView {
@@ -256,6 +315,56 @@ el.webhookClear.addEventListener('click', () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* STT settings (Glasses PCM → Whisper API)                            */
+/* ------------------------------------------------------------------ */
+
+el.sttKey.value = sttKey;
+
+el.sttProvider.addEventListener('change', () => {
+  const next = el.sttProvider.value;
+  if (!isSttProvider(next)) return;
+  sttProvider = next;
+  setSttProvider(next);
+  refreshSttUi();
+  const session = getSession();
+  if (session) void session.bridge.setLocalStorage('stt_provider', next).catch(() => undefined);
+});
+
+el.sttSave.addEventListener('click', () => {
+  const value = el.sttKey.value.trim();
+  if (!isValidSttKey(sttProvider, value)) {
+    showToast(`${STT_PROVIDERS[sttProvider].keyHint} 형식의 키가 아닙니다.`, true);
+    el.sttKey.focus();
+    return;
+  }
+  sttKey = value;
+  setSttKey(value);
+  el.sttKey.value = value;
+  refreshSttUi();
+  el.sttPanel.open = false;
+  setStatusLine('STT API 키를 이 기기에 저장했습니다.', 'ok');
+  showToast('STT 키 저장 완료');
+
+  // Survive a WebView storage reset, same as the webhook.
+  const session = getSession();
+  if (session) {
+    void session.bridge.setLocalStorage('stt_api_key', value).catch(() => undefined);
+    void session.bridge.setLocalStorage('stt_provider', sttProvider).catch(() => undefined);
+  }
+
+  if (phase === 'off' || phase === 'error') beginListening();
+});
+
+el.sttClear.addEventListener('click', () => {
+  sttKey = '';
+  clearSttKey();
+  el.sttKey.value = '';
+  refreshSttUi();
+  setStatusLine('STT API 키를 삭제했습니다.');
+  showToast('STT 키 삭제됨');
+});
+
+/* ------------------------------------------------------------------ */
 /* Microphone: the 5s silence rule                                     */
 /* ------------------------------------------------------------------ */
 
@@ -281,11 +390,15 @@ function speechCallbacks() {
 }
 
 /**
- * Start dictation. v0.1.2 calls this by itself as soon as the app opens, so the
+ * Start dictation. The app calls this by itself as soon as it opens, so the
  * user only has to long-press the temple and talk.
+ *
+ * Route: glasses 4-mic PCM + Whisper STT whenever the bridge is there (the only
+ * route that works in the iPhone Even WebView), Web Speech API otherwise
+ * (desktop Chrome, Android WebView).
  */
 function beginListening(): void {
-  if (phase === 'sending' || sending) return;
+  if (phase === 'sending' || phase === 'transcribing' || sending) return;
 
   if (!isValidWebhook(webhook)) {
     phase = 'error';
@@ -296,10 +409,222 @@ function beginListening(): void {
     return;
   }
 
+  if (glassesReady) {
+    if (!isValidSttKey(sttProvider, sttKey)) {
+      phase = 'error';
+      setGlasses('STT KEY', '폰에서 API 키 저장');
+      setListenUi('STT 키 필요', 'Groq/OpenAI API 키를 저장하면 안경 마이크 음성을 자동으로 받아씁니다.', 'error');
+      setStatusLine('STT API 키를 먼저 저장하세요.', 'error');
+      el.sttPanel.open = true;
+      return;
+    }
+    void beginGlassesListening();
+    return;
+  }
+
   if (!speechSupported()) {
     giveUpListening('unsupported');
     return;
   }
+  beginWebSpeechListening();
+}
+
+/* ------------------------------------------------------------------ */
+/* Route A: glasses 4-mic PCM → WAV → Whisper API                      */
+/* ------------------------------------------------------------------ */
+
+async function beginGlassesListening(): Promise<void> {
+  // A retry replaces whatever was running.
+  if (phase === 'sending' || phase === 'transcribing' || sending) return;
+  if (recorder || vad) stopGlassesCapture();
+  window.clearTimeout(restartTimer);
+  restartTimer = 0;
+  restartCount = 0;
+  lastErrorCode = '';
+  autoSend.cancel();
+  if (listening) {
+    listening = false;
+    speech.stop();
+  }
+
+  autoOffArmed = false;
+  cancelAutoOff();
+  phase = 'listening';
+  glassesPath = true;
+  recorder = new WavRecorder();
+  vad = new SilenceVad({
+    silenceMs: GLASSES_SILENCE_MS,
+    maxMs: MAX_RECORD_MS,
+    noSpeechMs: NO_SPEECH_MS,
+  });
+  audioFrames = 0;
+  lastMeterPush = 0;
+
+  el.mic.setAttribute('aria-pressed', 'true');
+  el.micLabel.textContent = '듣는 중… (눌러서 지금 전송)';
+  el.micStatus.classList.add('hint--hidden');
+
+  const seconds = GLASSES_SILENCE_MS / 1000;
+  setGlasses('Listening...', `말이 끝나고 ${seconds}초 조용하면 전송`);
+  setListenUi(
+    '듣는 중 · 안경 마이크',
+    `말이 끝나고 ${seconds}초 조용하면 자동 전송 · 안경 한 번 탭 = 바로 전송`,
+    'ok',
+  );
+  setStatusLine('안경 4-mic으로 듣는 중…');
+
+  stopAudioFeed = onGlassesAudio(onGlassesAudioFrame);
+  const opened = await openGlassesAudio();
+
+  // The user may have tapped or a send may have started while the mic opened.
+  if (phase !== 'listening' || !glassesPath) {
+    stopAudioFeed?.();
+    stopAudioFeed = null;
+    return;
+  }
+
+  if (!opened) {
+    stopGlassesCapture();
+    if (speechSupported()) {
+      showToast('안경 마이크 거부 · 폰 음성 인식으로 대체', true);
+      beginWebSpeechListening();
+      setStatusLine('안경 마이크를 열지 못해 폰 음성 인식으로 대체했습니다.', 'error');
+      return;
+    }
+    phase = 'error';
+    setGlasses('MIC DENIED', '권한 확인 · 탭하면 재시도');
+    setListenUi('안경 마이크 거부', 'g2-microphone 권한과 Even 앱의 마이크 승인을 확인해 주세요.', 'error');
+    setStatusLine('안경 마이크가 거부되었습니다.', 'error');
+    return;
+  }
+
+  armFrameWatchdog();
+}
+
+function onGlassesAudioFrame(frame: GlassesAudioFrame): void {
+  if (phase !== 'listening' || !glassesPath || !recorder || !vad) return;
+  if (frame.source && frame.source !== 'glasses') return;
+  const pcm = frame.pcm;
+  if (pcm.length === 0) return;
+
+  audioFrames += 1;
+  recorder.push(pcm);
+  const finished = vad.push(rms(pcm), pcmDurationMs(pcm.length));
+  if (finished) {
+    void finishGlassesRecording(finished);
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastMeterPush > 700) {
+    lastMeterPush = now;
+    const elapsed = Math.round(vad.elapsedMs / 1000);
+    void pushToGlasses('Listening...', `${elapsed}초 · 말이 끝나면 전송`);
+    setListenUi(
+      '듣는 중 · 안경 마이크',
+      `${elapsed}초 · ${vad.hadSpeech ? '말을 듣는 중' : '말을 기다리는 중'} · 탭=바로 전송`,
+      'ok',
+    );
+  }
+}
+
+/** Close the glasses mic and stop accepting frames. Safe to call twice. */
+function stopGlassesCapture(): void {
+  if (frameWatchdog) {
+    window.clearTimeout(frameWatchdog);
+    frameWatchdog = 0;
+  }
+  stopAudioFeed?.();
+  stopAudioFeed = null;
+  audioFrames = 0;
+  el.mic.setAttribute('aria-pressed', 'false');
+  el.micLabel.textContent = '음성 입력 (마이크)';
+  el.micStatus.classList.add('hint--hidden');
+  void closeGlassesAudio();
+}
+
+/** The mic opened but nothing arrived: say so instead of hanging on 15s. */
+function armFrameWatchdog(): void {
+  if (frameWatchdog) window.clearTimeout(frameWatchdog);
+  frameWatchdog = window.setTimeout(() => {
+    frameWatchdog = 0;
+    if (phase !== 'listening' || !glassesPath) return;
+    if (audioFrames === 0) void finishGlassesRecording('no-audio');
+  }, NO_AUDIO_MS);
+}
+
+/**
+ * Stop recording and turn what we have into a Slack memo.
+ *
+ * Called by the detector (2.5s silence / 30s cap), by a single tap on the
+ * glasses or R1 ring (send now), and by the mic button on the phone.
+ */
+async function finishGlassesRecording(finish: VadFinish | 'manual' | 'no-audio'): Promise<void> {
+  if (phase !== 'listening' || !glassesPath) return;
+  const rec = recorder;
+  const detector = vad;
+  recorder = null;
+  vad = null;
+  stopGlassesCapture();
+
+  if (finish === 'no-audio') {
+    phase = 'error';
+    lastErrorCode = 'no-audio';
+    setGlasses('NO AUDIO', '안경 착용·권한 확인');
+    setListenUi('안경 오디오 없음', '마이크는 열렸지만 PCM이 오지 않았습니다. 착용 상태와 Even 앱 마이크 권한을 확인하세요.', 'error');
+    setStatusLine('안경 마이크에서 오디오가 오지 않았습니다.', 'error');
+    return;
+  }
+
+  const wav = rec ? rec.finish() : new Uint8Array(0);
+  const hadSpeech = detector ? detector.hadSpeech : false;
+  if (!hadSpeech || wav.length <= 44) {
+    phase = 'error';
+    lastErrorCode = 'silent';
+    setGlasses('NO SPEECH', '탭하면 다시 듣기');
+    setListenUi('말이 없음', '음성이 잡히지 않았습니다. “다시 듣기”로 재시도하세요.', 'error');
+    setStatusLine('인식된 음성이 없습니다.', 'error');
+    return;
+  }
+
+  phase = 'transcribing';
+  const info = STT_PROVIDERS[sttProvider];
+  const audioSeconds = ((wav.length - 44) / 32000).toFixed(1);
+  setGlasses('Transcribing...', `${info.shortLabel} · ${audioSeconds}초`);
+  setListenUi('받아쓰는 중', `${info.label}로 ${audioSeconds}초 음성을 보내는 중…`, 'idle');
+  setStatusLine(`${info.shortLabel} Whisper로 받아쓰는 중…`);
+
+  try {
+    const blob = new Blob([wav.slice()], { type: 'audio/wav' });
+    const text = (await transcribeAudio(sttProvider, sttKey, blob)).trim();
+    if (phase !== 'transcribing') return;
+    if (!text) throw new SttError('empty', 'no speech recognized');
+
+    el.memo.value = text;
+    refreshCounter();
+    showToast('받아쓰기 완료');
+    await sendMemo(text, 'auto');
+  } catch (error) {
+    if (phase !== 'transcribing') return;
+    phase = 'error';
+    const code: SttErrorCode = error instanceof SttError ? error.code : 'network';
+    lastErrorCode = code;
+    const shown = sttGlassesError(code);
+    setGlasses(shown.status, shown.hint);
+    const detail = describeSttError(sttProvider, code);
+    setListenUi('받아쓰기 실패', detail, 'error');
+    setStatusLine(detail, 'error');
+    showToast('받아쓰기 실패', true);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Route B: Web Speech API (desktop / Android, no glasses)             */
+/* ------------------------------------------------------------------ */
+
+function beginWebSpeechListening(): void {
+  if (phase === 'sending' || sending) return;
+  glassesPath = false;
 
   window.clearTimeout(restartTimer);
   restartTimer = 0;
@@ -386,6 +711,11 @@ function stopSpeechSession(): void {
     listening = false;
     speech.stop();
   }
+  if (glassesPath && (recorder || vad || stopAudioFeed || frameWatchdog)) {
+    recorder = null;
+    vad = null;
+    stopGlassesCapture();
+  }
   el.mic.setAttribute('aria-pressed', 'false');
   el.micLabel.textContent = '음성 입력 (마이크)';
   el.micStatus.classList.add('hint--hidden');
@@ -429,6 +759,11 @@ async function sendOnSilence(): Promise<void> {
 
 el.mic.addEventListener('click', () => {
   if (phase === 'listening') {
+    if (glassesPath) {
+      // The button and a single glasses tap mean the same thing: send now.
+      void finishGlassesRecording('manual');
+      return;
+    }
     stopSpeechSession();
     phase = 'off';
     autoSend.cancel();
@@ -466,6 +801,10 @@ function describeProbe(probe: MicProbe): string {
 
 el.micProbe.addEventListener('click', () => {
   if (el.micProbe.disabled) return;
+  if (phase === 'listening' || phase === 'transcribing') {
+    showToast('듣는 중에는 마이크 테스트를 할 수 없습니다. 먼저 멈춰 주세요.', true);
+    return;
+  }
   el.micProbe.disabled = true;
   el.probeResult.classList.remove('hint--hidden');
   el.probeResult.textContent = '안경 마이크를 2초간 열어 확인하는 중…';
@@ -583,21 +922,30 @@ el.memo.addEventListener('input', refreshCounter);
 /* Glasses connection                                                  */
 /* ------------------------------------------------------------------ */
 
-async function bootGlasses(): Promise<void> {
+async function bootGlasses(): Promise<boolean> {
   const session = await connectGlasses(3500);
   if (!session) {
     glassesReady = false;
     refreshG2Pill();
-    return;
+    return false;
   }
   glassesReady = true;
   refreshG2Pill();
   onGlassesTap(() => {
     // A tap never re-sends, so a tap can't duplicate a memo in Slack.
+    // - while listening on the glasses mic: send what was said right now
     // - on the sent confirmation: redraw and restart its 5s countdown
     // - stopped or failed: start listening again
-    // - already listening: just redraw
+    // - already listening (Web Speech): just redraw
     void (async () => {
+      if (phase === 'listening') {
+        if (glassesPath) {
+          await finishGlassesRecording('manual');
+          return;
+        }
+        await pushToGlasses(glassesStatus);
+        return;
+      }
       if (phase === 'sent') {
         await pushToGlasses(glassesStatus);
         if (autoOffArmed) armAutoOff();
@@ -612,6 +960,7 @@ async function bootGlasses(): Promise<void> {
     })();
   });
   await pushToGlasses(glassesStatus);
+  return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -619,30 +968,97 @@ async function bootGlasses(): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 refreshSlackPill();
+refreshSttUi();
 refreshCounter();
 renderHistory();
 refreshG2Pill();
 setStatusLine(
-  isValidWebhook(webhook) ? '보낼 준비가 되었습니다.' : '웹훅 URL을 저장하면 전송할 수 있습니다.',
+  isValidWebhook(webhook) ? '안경 연결을 확인하는 중…' : '웹훅 URL을 저장하면 전송할 수 있습니다.',
 );
 
 if (!speechSupported()) {
-  el.mic.title = '이 WebView에서는 음성 인식이 지원되지 않습니다';
-  setListenUi('음성 인식 없음', '이 화면(WebView)에는 Web Speech API가 없습니다.', 'error');
+  el.mic.title = '이 WebView에는 Web Speech API가 없습니다. 안경 마이크 경로를 씁니다.';
+  setListenUi(
+    '안경 연결 확인 중',
+    '폰 Web Speech API가 없는 화면입니다. 안경이 연결되면 안경 4-mic + Whisper로 자동 듣기가 시작됩니다.',
+  );
 }
 
-void bootGlasses();
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise<T | null>((resolve) => {
+    const timer = window.setTimeout(() => resolve(null), ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        window.clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
 
-// Requirement: 열리자마자 자동으로 듣기 시작. The mic opens right away while the
-// glasses page is still being created, so "Listening..." is the first thing the
-// user sees. Nothing is lost when the bridge takes a second more.
-beginListening();
+/**
+ * The Even App WebView can lose localStorage (app update, WebView reset). The
+ * same three settings are mirrored into the Even App local store and read back
+ * when the local copy is missing.
+ */
+async function restoreSettingsFromBridge(): Promise<void> {
+  const session = getSession();
+  if (!session) return;
+
+  if (!webhook) {
+    const stored = await withTimeout(session.bridge.getLocalStorage('slack_webhook_url'), 1500);
+    if (stored && isValidWebhook(stored)) {
+      webhook = stored.trim();
+      setWebhook(webhook);
+      el.webhookInput.value = webhook;
+      refreshSlackPill();
+    }
+  }
+
+  if (!sttKey) {
+    const stored = await withTimeout(session.bridge.getLocalStorage('stt_api_key'), 1500);
+    if (stored && isValidSttKey(sttProvider, stored)) {
+      sttKey = stored.trim();
+      setSttKey(sttKey);
+      el.sttKey.value = sttKey;
+    }
+  }
+
+  const storedProvider = await withTimeout(session.bridge.getLocalStorage('stt_provider'), 1500);
+  const providerValue = storedProvider?.trim() ?? '';
+  if (isSttProvider(providerValue)) {
+    sttProvider = providerValue;
+    setSttProvider(sttProvider);
+  }
+
+  refreshSttUi();
+}
+
+async function startFlow(): Promise<void> {
+  await bootGlasses();
+  await restoreSettingsFromBridge();
+  beginListening();
+}
+
+void startFlow();
 
 // The Even App can attach its bridge after the page loads; retry a few times.
+// If the bridge arrives after a Web Speech attempt failed, switch to the
+// glasses mic without interrupting a sentence that is already being heard.
 const retryDelays = [1200, 4000, 9000];
 for (const delay of retryDelays) {
   window.setTimeout(() => {
-    if (!glassesReady) void bootGlasses();
+    if (glassesReady) return;
+    void bootGlasses().then((connected) => {
+      if (!connected) return;
+      void restoreSettingsFromBridge().then(() => {
+        if (phase === 'off' || phase === 'error') beginListening();
+      });
+    });
   }, delay);
 }
 
@@ -661,6 +1077,8 @@ if (typeof document !== 'undefined') {
 // Expose a tiny debug hook; no secrets are included.
 (window as unknown as { evenSlackMemo?: unknown }).evenSlackMemo = {
   hasWebhook: () => isValidWebhook(webhook),
+  hasSttKey: () => isValidSttKey(sttProvider, sttKey),
+  sttProvider: () => sttProvider,
   prefix: MEMO_PREFIX,
   phase: () => phase,
   lastError: () => lastErrorCode,

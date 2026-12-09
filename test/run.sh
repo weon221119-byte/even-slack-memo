@@ -22,7 +22,10 @@ bundle() {
 
 bundle test/auto-off.test.ts .test-build/auto-off.mjs
 bundle test/autoflow.test.ts .test-build/autoflow.mjs
+bundle test/audio.test.ts .test-build/audio.mjs
 
 node .test-build/auto-off.mjs
 echo
 node .test-build/autoflow.mjs
+echo
+node .test-build/audio.mjs
