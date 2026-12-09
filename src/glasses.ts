@@ -60,6 +60,7 @@ let pageCreated = false;
 let audioOpen = false;
 let lastView: GlassesView = { hookReady: false, status: 'Ready', memo: '' };
 let autoOffTimer = 0;
+let drawing: Promise<boolean> | null = null;
 
 /* ------------------------------------------------------------------ */
 /* Glasses events: one subscription, dispatched to the listeners       */
@@ -321,12 +322,28 @@ export function buildDisplayContent(view: GlassesView): string {
 /**
  * Draw or update the single text container. Returns false when there is no
  * glasses connection (plain browser).
+ *
+ * Draws are serialized: the host must never receive two
+ * `createStartUpPageContainer` calls at once (opening the mic right after a
+ * status update is exactly when that used to happen).
  */
 export async function renderGlasses(view: GlassesView): Promise<boolean> {
   lastView = view;
   const active = session;
   if (!active) return false;
 
+  if (drawing) await drawing.catch(() => false);
+
+  const run = drawGlasses(view, active);
+  drawing = run;
+  try {
+    return await run;
+  } finally {
+    if (drawing === run) drawing = null;
+  }
+}
+
+async function drawGlasses(view: GlassesView, active: GlassesSession): Promise<boolean> {
   const content = buildDisplayContent(view);
 
   try {

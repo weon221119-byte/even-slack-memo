@@ -465,7 +465,10 @@ async function beginGlassesListening(): Promise<void> {
   el.micStatus.classList.add('hint--hidden');
 
   const seconds = GLASSES_SILENCE_MS / 1000;
-  setGlasses('Listening...', `말이 끝나고 ${seconds}초 조용하면 전송`);
+  glassesHint = `말이 끝나고 ${seconds}초 조용하면 전송`;
+  // Waiting for the draw means the page exists before the mic opens, and no
+  // second page creation overlaps it.
+  await pushToGlasses('Listening...');
   setListenUi(
     '듣는 중 · 안경 마이크',
     `말이 끝나고 ${seconds}초 조용하면 자동 전송 · 안경 한 번 탭 = 바로 전송`,
