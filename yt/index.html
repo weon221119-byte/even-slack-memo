@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0"
+    />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>YT Sub · Even G2 유튜브 자막</title>
+    <script type="module" crossorigin src="./assets/index-B9ciu-_7.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-7CdSt-uG.css">
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">YT</span>
+          <div>
+            <h1>YT Sub</h1>
+            <p class="brand-sub">유튜브 자막을 Even G2로</p>
+          </div>
+        </div>
+        <div class="pills">
+          <span id="pill-g2" class="pill pill--off" title="안경 연결 상태">
+            <span class="dot" aria-hidden="true"></span><span id="pill-g2-text">G2 확인 중</span>
+          </span>
+          <span id="pill-subs" class="pill pill--off" title="자막 상태">
+            <span class="dot" aria-hidden="true"></span><span id="pill-subs-text">자막 없음</span>
+          </span>
+        </div>
+      </header>
+
+      <section class="card card--player">
+        <div class="player-frame" id="player-frame">
+          <div id="player" class="player-host"></div>
+          <div id="player-fallback" class="player-fallback" hidden>
+            <p id="player-fallback-text">유튜브 플레이어를 불러오지 못했습니다.</p>
+            <button id="player-fallback-clock" class="btn btn--ghost" type="button">
+              영상 없이 시계로 테스트
+            </button>
+          </div>
+        </div>
+
+        <div class="row row--tight">
+          <input
+            id="video-url"
+            class="input"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="유튜브 주소 또는 영상 ID 11자"
+          />
+          <button id="load-video" class="btn" type="button">영상 열기</button>
+        </div>
+
+        <div class="row row--controls">
+          <button id="play-toggle" class="btn btn--primary" type="button">재생</button>
+          <button id="seek-back" class="btn btn--ghost" type="button">-5초</button>
+          <button id="seek-fwd" class="btn btn--ghost" type="button">+5초</button>
+          <label class="rate-field">
+            <span class="sr-only">재생 속도</span>
+            <select id="rate" class="select">
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+            </select>
+          </label>
+          <button id="demo" class="btn btn--ghost" type="button">데모 재생</button>
+        </div>
+
+        <div class="timeline">
+          <span id="time-now" class="timecode">00:00</span>
+          <input id="seek" class="range" type="range" min="0" max="1" step="0.1" value="0" aria-label="재생 위치" />
+          <span id="time-total" class="timecode">00:00</span>
+        </div>
+      </section>
+
+      <section class="card card--subs">
+        <div class="card-head">
+          <h2>자막</h2>
+          <span id="subs-label" class="badge">데모</span>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab is-active" data-tab="server" type="button" role="tab" aria-selected="true">
+            서버
+          </button>
+          <button class="tab" data-tab="file" type="button" role="tab" aria-selected="false">
+            파일 · 붙여넣기
+          </button>
+        </div>
+
+        <div id="tab-server" class="tab-panel">
+          <label class="field-label" for="worker-url">자막 Worker 주소</label>
+          <input
+            id="worker-url"
+            class="input"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="https://yt-sub.<계정>.workers.dev"
+          />
+          <div class="row row--tight">
+            <label class="field-label field-label--inline" for="lang">번역 언어</label>
+            <input id="lang" class="input input--short" type="text" value="ko" autocomplete="off" spellcheck="false" />
+            <button id="fetch-subs" class="btn" type="button">자막 가져오기</button>
+            <button id="test-worker" class="btn btn--ghost" type="button">연결 확인</button>
+          </div>
+          <p class="hint">
+            Worker를 배포하면 영상 ID만으로 유튜브 자막과 한국어 번역을 받아옵니다. 배포 전에도
+            파일 탭으로 바로 쓸 수 있습니다.
+          </p>
+        </div>
+
+        <div id="tab-file" class="tab-panel" hidden>
+          <label class="field-label" for="sub-file">자막 파일 (.srt · .vtt · .json)</label>
+          <input id="sub-file" class="input input--file" type="file" accept=".srt,.vtt,.json,.txt,text/plain" />
+          <label class="field-label" for="sub-text">또는 붙여넣기</label>
+          <textarea
+            id="sub-text"
+            class="textarea"
+            rows="6"
+            spellcheck="false"
+            placeholder="00:00:01,000 --> 00:00:04,000 처럼 타임코드가 있는 자막을 붙여넣으세요."
+          ></textarea>
+          <div class="row row--tight">
+            <button id="apply-paste" class="btn" type="button">붙여넣은 자막 적용</button>
+            <button id="fill-sample" class="btn btn--ghost" type="button">예시 채우기</button>
+          </div>
+          <p class="hint">
+            두 줄씩 원문과 번역이 함께 있는 파일은 자동으로 나눠서 표시합니다. 타임코드가 없는
+            받아쓰기 텍스트는 쓸 수 없습니다.
+          </p>
+        </div>
+      </section>
+
+      <section class="card card--display">
+        <div class="card-head">
+          <h2>안경 표시</h2>
+          <span id="offset-label" class="badge">오프셋 0.0초</span>
+        </div>
+
+        <div class="segmented" id="mode-group" role="group" aria-label="자막 표시 방식">
+          <button class="seg is-active" data-mode="both" type="button">원문 + 번역</button>
+          <button class="seg" data-mode="trans" type="button">번역만</button>
+          <button class="seg" data-mode="orig" type="button">원문만</button>
+        </div>
+
+        <div class="row row--tight">
+          <button class="btn btn--ghost" data-offset="-0.5" type="button">-0.5초</button>
+          <button class="btn btn--ghost" data-offset="-0.1" type="button">-0.1초</button>
+          <button class="btn btn--ghost" data-offset="0.1" type="button">+0.1초</button>
+          <button class="btn btn--ghost" data-offset="0.5" type="button">+0.5초</button>
+          <button id="offset-reset" class="btn btn--ghost" type="button">0으로</button>
+        </div>
+        <p class="hint">자막이 대사보다 먼저 보이면 +, 늦게 보이면 -로 맞추세요.</p>
+
+        <div class="row row--tight">
+          <button id="glasses-refresh" class="btn" type="button">안경에 다시 보내기</button>
+          <label class="check">
+            <input id="clock-mode" type="checkbox" />
+            <span>영상 없이 시계로 테스트</span>
+          </label>
+        </div>
+        <p class="hint">
+          안경: 한 번 톡 치면 재생/일시정지, 길게 누르면 표시 방식 전환, 두 번 치면 종료합니다.
+        </p>
+      </section>
+
+      <section class="card card--preview">
+        <div class="card-head">
+          <h2>안경 미리보기</h2>
+          <span class="badge">576 × 288</span>
+        </div>
+        <div class="g2-shell">
+          <div class="g2-screen" id="g2-screen">
+            <div class="g2-header" id="preview-header">READY 00:00/00:00</div>
+            <div class="g2-body" id="preview-body"></div>
+          </div>
+        </div>
+        <p class="hint">실제 렌즈와 글꼴 폭이 조금 다를 수 있습니다.</p>
+      </section>
+
+      <section class="card card--status">
+        <div class="card-head">
+          <h2>상태</h2>
+        </div>
+        <dl class="status-list">
+          <div><dt>안경</dt><dd id="status-glasses">확인 중</dd></div>
+          <div><dt>영상</dt><dd id="status-video">-</dd></div>
+          <div><dt>자막</dt><dd id="status-subs">-</dd></div>
+          <div><dt>현재 자막</dt><dd id="status-cue">-</dd></div>
+          <div><dt>재생</dt><dd id="status-play">-</dd></div>
+        </dl>
+        <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+      </section>
+
+      <details class="card card--help">
+        <summary>사용법과 제한</summary>
+        <ol class="help-list">
+          <li>폰에서 이 앱을 열고 영상 주소를 넣거나 데모를 재생합니다. 소리는 에어팟으로 듣습니다.</li>
+          <li>자막은 서버(Worker)에서 받거나 .srt · .vtt 파일을 올려 씁니다.</li>
+          <li>안경 렌즈에는 재생 위치에 맞는 자막만 뜹니다. 폰 화면을 꺼도 유튜브 소리는 계속 나옵니다.</li>
+          <li>Even 앱 WebView에서는 유튜브 영상 스트리밍이 허용 목록에 없으면 막힐 수 있습니다. 그때는 파일 탭과 시계 테스트로 안경 표시를 먼저 확인하세요.</li>
+          <li>Worker는 유튜브가 데이터센터 IP를 막으면 자막을 못 받아올 수 있습니다. 그 경우 파일 자막을 쓰면 됩니다.</li>
+        </ol>
+      </details>
+
+      <footer class="foot">
+        <span>v0.1.0 · Even Hub SDK 0.0.16 · GitHub Pages</span>
+      </footer>
+    </main>
+  </body>
+</html>
