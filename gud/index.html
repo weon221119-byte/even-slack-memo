@@ -28,19 +28,67 @@
       .vehicle-vin { color: #4b7a68; font-size: .85rem }
       #vehicle-empty { color: #8a4b00 }
     </style>
-    <link rel="icon" href="./icon.png">
+      <link rel="icon" href="./icon.png">
   <title>GUD (Glass-Up Display)</title>
-    <script type="module" crossorigin src="./assets/index-75eYFiLq.js"></script>
+    <script type="module" crossorigin src="./assets/index-BmWwcQOj.js"></script>
   </head>
   <body>
     <main>
       <h1>GUD (Glass-Up Display)</h1>
       <p id="status" role="status">Even Hub 연결을 기다리는 중입니다.</p>
+      <fieldset id="tesla-account" hidden>
+        <legend>테슬라 계정</legend>
+        <p id="account-status" role="status"></p>
+        <p id="promo-connect-hint" hidden>테슬라 계정 연결 후 프로모션 코드를 등록할 수 있습니다.</p>
+        <button type="button" id="account-connect" hidden>테슬라 계정으로 연결</button>
+        <label id="account-delete-label" hidden><input type="checkbox" id="account-delete"> 로그아웃할 때 이 계정의 Tesla 연결도 해제</label>
+        <button type="button" id="account-logout" hidden>로그아웃</button>
+        <button type="button" id="account-retry" hidden>다시 확인</button>
+      </fieldset>
+      <div id="phone-settings" hidden>
+      <details id="promo-settings" hidden>
+        <summary>프로모션 코드</summary>
+        <p data-promo-plan aria-live="polite"></p>
+        <form>
+          <label>TKC 코드 <input type="text" name="promo-code" placeholder="GUD-TKC-••••" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32" required></label>
+          <button type="button" data-promo-paste hidden>붙여넣기</button>
+          <button type="submit">등록</button>
+          <button type="button" data-promo-demo hidden>데모 코드 받기</button>
+          <output role="status">등록 전</output>
+        </form>
+      </details>
       <section id="situation-sim" aria-labelledby="situation-title" hidden>
         <h2 id="situation-title">상황 시뮬레이션 <small>Mock Worker 전용</small></h2>
         <div id="situation-buttons"></div>
         <output id="situation-result" role="status">버튼을 누르면 안경 상태가 그 상황으로 바뀝니다.</output>
         <small id="situation-capabilities" hidden></small>
+        <details id="sim-nav">
+          <summary>내비 안내 테스트</summary>
+          <label>안내 소스 <select name="source">
+            <option value="tesla">테슬라 순정</option><option value="tmap">티맵</option>
+            <option value="kakaonavi">카카오내비</option><option value="navermap">네이버지도</option>
+            <option value="googlemaps">구글맵스</option>
+          </select></label>
+          <label>안내 문구 <input name="instruction" list="sim-nav-samples" value="400m 앞 좌회전" maxlength="256"></label>
+          <datalist id="sim-nav-samples">
+            <option value="300m 앞 좌회전"></option><option value="1.2km 앞 우회전"></option>
+            <option value="유턴"></option><option value="목적지 부근"></option>
+            <option value="200m 앞 회전교차로 3번째 출구"></option>
+          </datalist>
+          <label>회전까지 <input type="range" name="distance" min="0" max="1500" step="1" value="400"> <span data-meters>400 m</span></label>
+          <button type="button" data-new-turn>다음 회전 시작</button>
+          <output data-turn-status role="status"></output>
+          <fieldset>
+            <legend>iOS 내장 경로 미리보기</legend>
+            <label>경로 제공자 <select name="provider">
+              <option value="osrm">OSRM</option><option value="kakao">카카오모빌리티</option><option value="google">Google Directions</option>
+            </select></label>
+            <label>출발 위도,경도 <input name="from" value="37.5665,126.9780"></label>
+            <label>도착 위도,경도 <input name="to" value="37.5562,126.9723"></label>
+            <button type="button" data-route-request>Worker 경로 조회</button>
+            <output data-route-status role="status"></output>
+          </fieldset>
+        </details>
       </section>
       <p>탭하거나 위아래로 스와이프하면 다음 화면(차량 상태 · 통합 주행 HUD · 슈퍼차저 · 일정·브리핑)으로 이동합니다. 두 번 탭하면 종료 여부를 묻습니다.</p>
       <p>안경 화면 어디서든 안경다리를 길게 누르면 녹음이 시작되고, 다시 길게 누르면 전송합니다.</p>
@@ -53,7 +101,8 @@
         <label><input id="minimal" type="checkbox"> 최소 HUD를 기본으로</label>
         <label><input id="character-animation" type="checkbox" checked> 캐릭터 애니메이션</label>
         <label>캐릭터 크기 <select id="character-size"><option value="normal">기본 (96×64px)</option><option value="large">확대 (128×80px)</option></select></label>
-        <label>폰 내비 <select id="map"><option value="off">사용 안 함</option><option value="tmap">티맵</option><option value="naver">네이버지도</option></select></label>
+        <label>폰 내비 <select id="map"><option value="off">사용 안 함</option><option value="tmap">티맵</option><option value="naver">네이버지도</option><option value="osrm">내장 경로 · OSRM</option><option value="kakao">내장 경로 · 카카오</option><option value="google">내장 경로 · Google</option></select></label>
+        <small>내장 경로를 선택하고 일정 안내를 시작하면 현재 폰 위치와 목적지 좌표를 선택한 길찾기 서비스로 보냅니다.</small>
         <label><input id="demo" type="checkbox"> Mock Worker에서 예시 일정 사용</label>
         <p>현재 차량의 겨울 예상치에 사용할 값을 입력하세요. 모르는 값은 비워 두세요.</p>
         <label>히터 소비전력 (kW) <input id="heater-power" type="number" min="0" step="any" inputmode="decimal"></label>
@@ -96,7 +145,7 @@
           <p><button type="submit" id="vehicle-save">차량 추가</button>
             <button type="button" id="vehicle-clear" hidden>수정 취소</button></p>
         </form>
-        <small>라디오로 고른 차량의 상태를 조회하고, 표시 대상으로 고른 차량의 번호판을 표시 규칙대로 차량 상태 화면 위쪽에 띄웁니다. VIN은 서버에 등록된 차량일 때만 실제 상태로 연결되며, VIN을 비워 둔 차량은 서버 기본 차량으로 조회됩니다.</small>
+        <small id="vehicle-help">라디오로 고른 차량의 상태를 조회하고, 표시 대상으로 고른 차량의 번호판을 표시 규칙대로 차량 상태 화면 위쪽에 띄웁니다. VIN은 서버에 등록된 차량일 때만 실제 상태로 연결되며, VIN을 비워 둔 차량은 서버 기본 차량으로 조회됩니다.</small>
       </fieldset>
       <fieldset>
         <legend>차 찾기 · 전조등</legend>
@@ -192,7 +241,15 @@
         <ol></ol>
         <button type="button" data-next hidden>이전 기록 5건</button>
       </details>
+      <details id="widget-settings">
+        <summary>Even 대시보드 위젯</summary>
+        <p>현재 선택한 차량을 연결합니다. 예상 주차요금 설정과 앞으로 7일간의 출발 시각을 위젯에 공유합니다.</p>
+        <button type="button" id="widget-link" disabled>이 차량에 위젯 연결</button>
+        <button type="button" id="widget-unlink" hidden>위젯 연결 해제</button>
+        <output id="widget-result" role="status"></output>
+      </details>
       <output id="feedback" role="status"></output>
+      </div>
     </main>
   </body>
 </html>
