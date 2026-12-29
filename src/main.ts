@@ -875,10 +875,12 @@ async function sendMemo(text?: string, origin: 'manual' | 'auto' = 'manual'): Pr
     micFinalText = '';
     refreshCounter();
     phase = 'sent';
-    setStatusLine(`#secretary-memo 전송 완료 · ${time} · 안경 화면은 5초 뒤 꺼집니다`, 'ok');
-    setListenUi('전송 완료', `${time} · 안경은 5초 뒤 꺼집니다. 다시 들으려면 “다시 듣기”.`, 'ok');
+    setStatusLine(`#secretary-memo 전송 완료 · ${time}`, 'ok');
+    setListenUi('전송 완료', `${time} · 다시 들으려면 “다시 듣기”.`, 'ok');
     showToast('슬랙으로 보냈습니다');
-    setGlasses(`SENT ${time}`, '5초 뒤 화면이 꺼집니다');
+    glassesStatus = `SENT ${time}`;
+    glassesHint = '';
+    void pushToGlasses(`SENT ${time}`, memo);
     armAutoOff();
   } catch (error) {
     autoOffArmed = false;
