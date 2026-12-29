@@ -1,7 +1,7 @@
 {
   "name": "even-slack-memo",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "description": "Even Realities G2: glasses 4-mic PCM → silence detection → Whisper STT (Groq/OpenAI) → Slack #secretary-memo → 5s auto-off",
   "scripts": {
